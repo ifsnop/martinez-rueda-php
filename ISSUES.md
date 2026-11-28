@@ -40,7 +40,7 @@ at a time. Tick the box when an item is done.
 | [F4](#f4-gjtools-collinear-removal-deleted-the-wrong-vertex) | GJTools collinear removal deleted the wrong vertex | High | Fixed (this branch) |
 | [1](#1-scale-dependent-tolerances-small-lonlat-features-give-wrong-results) | Scale-dependent tolerances: small lon/lat features give wrong results | High | Fixed (this branch) |
 | [2](#2-endpoint-snapping-tolerance-is-relative-to-segment-length) | Endpoint snapping tolerance is relative to segment length | High | Fixed (this branch) |
-| [3](#3-fill-rule-for-overlapping-parts-and-duplicated-rings-is-undecided) | Fill rule for overlapping parts / duplicated rings undecided | Medium | Open, decision needed (behaviour is consistent) |
+| [3](#3-fill-rule-for-overlapping-parts-and-duplicated-rings-is-undecided) | Fill rule for overlapping parts / duplicated rings undecided | Medium | Decided: even-odd; documented and tested |
 | [4](#4-e2e-comparison-uses-the-library-itself-false-passes) | E2E comparison uses the library itself (false passes) | Medium | Fixed (this branch) |
 | [5](#5-polygoncreate-leaves-isinverted-uninitialized) | `Polygon::create()` leaves `isInverted` uninitialized | Low | Fixed (this branch) |
 | [6](#6-many-with-a-single-polygon-return-the-raw-input) | `*Many()` with a single polygon return the raw input | Low | Fixed (this branch) |
@@ -372,45 +372,46 @@ The low-level API (`segments()`, `combine()`, `polygon()`) doesn't normalize.
 
 ### 3. Fill rule for overlapping parts and duplicated rings is undecided
 
-- [ ] Open. Decision needed.
+- [x] Decided: **even-odd** (the current behaviour). Documented in the README ("Regla de
+  relleno: par-impar") and fixed by tests.
 
-**Severity:** Medium. It only affects invalid input (GeoJSON forbids overlapping
-parts), but such input is common in practice.
+**Background.** When a polygon's own rings overlap, the library applies the even-odd
+rule: the overlap cancels, a duplicated ring cancels, and ring orientation is ignored
+(nesting decides what is a hole). It does this consistently in every operation.
+polygon-clipping, the source of the E2E fixtures, unions the parts of a MultiPolygon
+instead, so 8 single-geometry fixtures differ: `issue-61`, `issue-61-2`, `issue-62`,
+`issue-62-2`, `issue-68`, `parallel-lines-with-crossing`,
+`split-almost-vertical-segment` and `union-same-shape-multiple-times`. Our output
+matches the even-odd reading of the input at 100% of sample points.
 
-**Problem.** When a polygon's own rings overlap, the library applies the
-**even-odd** rule: the overlap cancels out, and a ring listed twice cancels itself.
-It does this **consistently**: union with an empty polygon, difference, intersect
-and xor all agree, which `IssuesProgressTest::testIssue03_*Consistently` checks.
-polygon-clipping, the source of the E2E fixtures, **unions** the parts of a
-MultiPolygon instead. As a result, 8 single-geometry fixtures differ:
-`issue-61`, `issue-61-2`, `issue-62`, `issue-62-2`, `issue-68`,
-`parallel-lines-with-crossing`, `split-almost-vertical-segment` and
-`union-same-shape-multiple-times`. For all 8, our output matches the even-odd
-reading of the input at 100% of sample points. They are listed in
-`KNOWN_DEVIATIONS`. The rule isn't documented anywhere.
+**What other libraries do** (measured with the same inputs: overlapping parts, a ring
+twice, a ring twice with opposite orientation):
 
-(Correction to an earlier version of this file:
-`subtract-same-shape-multiple-times::difference` passes **by rule**. Its expected
-output is the subject polygon unchanged, which is what even-odd gives when the
-subtracted MultiPolygon is the same triangle twice. It isn't an accident of
-`combine()`.)
+| Library | Behaviour |
+|---|---|
+| polybooljs (origin of this port), martinez, Clipper `EvenOdd` | cancel in all three cases |
+| polygon-clipping | union in all three cases |
+| Clipper `NonZero` / `Positive` | union, except opposite orientations, which cancel |
+| JTS/GEOS | the input is invalid ("Self-intersection", "Duplicate Rings"); union throws a TopologyException for overlapping parts |
 
-**Proposed fix.** Decide the rule and document it in the README.
+OGC Simple Features says the interiors of a MultiPolygon's polygons may not intersect,
+so this input is invalid and there's no single "correct" answer. GeoJSON (RFC 7946)
+doesn't define a rule. PostGIS repairs it with `ST_MakeValid`: the default `linework`
+method gives a checkerboard of non-overlapping pieces, while `method=structure` and
+`ST_UnaryUnion` union the parts.
 
-- **If even-odd** (current behaviour, no code change): document it. Then either
-  keep the 8 fixtures as known deviations, or replace their expected outputs with
-  even-odd results checked by hand.
-- **If union of parts (nonzero-like):** phase 1 (`RegionIntersecter`) would have
-  to treat each part separately. The simplest way is to `unionMany` the parts
-  before the operation. Changing the fill toggle in phase 1 to a winding count is
-  the alternative. Either way, decide what happens inside a single
-  self-intersecting ring too, and update the oracle in
-  `tests/Support/GeometryOracle.php` (`inside()` encodes even-odd), which the
-  `selfx` and `grid` generators rely on.
+**Decision.** Keep even-odd: it matches the origin of the library and Clipper's
+default, doesn't depend on ring orientation, and doesn't change anything for existing
+users. To union overlapping parts (e.g. overlapping coverages), pass one polygon per part
+to `unionMany()` / `union()`. The README shows this with an example.
 
-**Verify.** `testIssue03_fillRuleIsDocumented` passes once the README names the
-rule. The two consistency tests must keep passing. If you choose union of parts,
-the 8 fixtures should leave `KNOWN_DEVIATIONS`.
+**Verification.** `tests/FillRuleTest.php` (default suite) checks overlapping parts,
+duplicated rings (also reversed), three overlapping parts (inside again), holes by
+nesting with either orientation, a self-intersecting pentagram (centre outside) and the
+`unionMany()` way of unioning parts. Each case goes through 7 paths: `union`, `intersect`
+and `difference` with the operand on either side, `xor` and `unionMany([P])`. The 8
+fixtures stay in `KNOWN_DEVIATIONS` with that reason: their expected outputs follow
+polygon-clipping's union rule.
 
 ### 4. E2E comparison uses the library itself (false passes)
 

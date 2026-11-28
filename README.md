@@ -205,6 +205,39 @@ por debajo de la resolución de un double y hay operaciones que fallan; ver ISSU
 
 La API de bajo nivel (`segments()`, `combine()`, `polygon()`...) no normaliza.
 
+### Regla de relleno: par-impar
+
+Un `Polygon` es una lista de anillos, y un punto está dentro si lo rodea un número
+**impar** de esos anillos (regla par-impar o *even-odd*, la misma que el polybooljs
+original, martinez o Clipper con `EvenOdd`). Se aplica igual en todas las operaciones y
+tiene estas consecuencias:
+
+- **Las partes solapadas de un mismo operando se cancelan**: la zona común queda fuera.
+  Lo mismo con un anillo repetido. Con tres partes solapadas, la zona cubierta por las
+  tres vuelve a estar dentro.
+- **La orientación de los anillos se ignora**: un anillo dentro de otro es un agujero
+  por estar anidado, gire en el sentido que gire.
+- Un anillo que se cruza consigo mismo sigue la misma regla (en una estrella de cinco
+  puntas trazada con un solo anillo, el pentágono central queda fuera).
+
+Un MultiPolygon con partes solapadas no es válido según OGC Simple Features, así que
+otras librerías hacen cosas distintas con él: polygon-clipping y `ST_MakeValid(...,
+'method=structure')` de PostGIS unen las partes, y JTS/GEOS lo rechazan como inválido.
+**Para unir partes solapadas** (por ejemplo, coberturas que se superponen) hay que pasar
+**un polígono por parte** a `unionMany()` o `union()`:
+
+```php
+// MAL si se quiere "cubierto por alguna": como un solo polígono, el solape se cancela
+$p = Polygon::create()->fillFromArray([$coberturaA, $coberturaB]);
+// BIEN: un polígono por cobertura
+$cubierto = Algorithm::unionMany([
+    Polygon::create()->fillFromArray([$coberturaA]),
+    Polygon::create()->fillFromArray([$coberturaB]),
+]);
+```
+
+Este comportamiento está fijado en `tests/FillRuleTest.php` (ver ISSUES.md #3).
+
 ### API de bajo nivel (para pipelines manuales)
 
 ```php
