@@ -22,15 +22,20 @@ final class ReadmeExamplesTest extends TestCase
         'disjuntos'     => [[[0, 0], [1, 0], [1, 1], [0, 1]], [[5, 5], [6, 5], [6, 6]]],
     ];
 
-    /** Bloque ```php que sigue al encabezado dado en el README. */
-    private static function readmeBlock(string $heading): string
+    /** Bloque ```php que sigue al encabezado dado en el README ($nth: 0 = el primero). */
+    private static function readmeBlock(string $heading, int $nth = 0): string
     {
         $readme = (string)file_get_contents(__DIR__ . '/../README.md');
         $pos = strpos($readme, $heading);
         self::assertNotFalse($pos, "no se encuentra el encabezado «{$heading}» en el README");
-        $ok = preg_match('/```php\n(.*?)```/s', substr($readme, $pos), $m);
-        self::assertSame(1, $ok, "no hay bloque php tras «{$heading}»");
-        return $m[1];
+        // only blocks before the next heading of the same or higher level
+        $section = substr($readme, $pos + strlen($heading));
+        if (preg_match('/\n#{1,3} /', $section, $h, PREG_OFFSET_CAPTURE)) {
+            $section = substr($section, 0, $h[0][1]);
+        }
+        preg_match_all('/```php\n(.*?)```/s', $section, $m);
+        self::assertArrayHasKey($nth, $m[1], "no hay bloque php nº $nth tras «{$heading}»");
+        return $m[1][$nth];
     }
 
     /** Ejecuta un bloque con las variables dadas y devuelve las variables resultantes. */
@@ -70,5 +75,35 @@ final class ReadmeExamplesTest extends TestCase
         $vars = self::runBlock(self::readmeBlock('### Ejemplo 5: Pipeline manual (máximo control)'), ['polyA' => $pa, 'polyB' => $pb]);
         $this->assertTrue(RegionComparator::equal($vars['union']->getArray(), Algorithm::union($pa, $pb)->getArray(), null, $why), "union: $why");
         $this->assertTrue(RegionComparator::equal($vars['inter']->getArray(), Algorithm::intersect($pa, $pb)->getArray(), null, $why), "intersect: $why");
+    }
+
+    /**
+     * The findOverlappingParts() usage example, run as written: it reads 'coverages.geojson'
+     * from the working directory, so a temporary one with two overlapping parts is provided.
+     */
+    public function testFindOverlappingPartsExample(): void
+    {
+        $dir = sys_get_temp_dir() . '/mr-readme-' . getmypid();
+        @mkdir($dir);
+        file_put_contents("$dir/coverages.geojson", json_encode(['type' => 'FeatureCollection', 'features' => [[
+            'type' => 'Feature', 'properties' => null, 'geometry' => ['type' => 'MultiPolygon', 'coordinates' => [
+                [[[0, 0], [3, 0], [3, 3], [0, 3], [0, 0]]],
+                [[[1, 1], [4, 1], [4, 4], [1, 4], [1, 1]]],
+            ]],
+        ]]]));
+        $cwd = getcwd();
+        chdir($dir);
+        ob_start();
+        try {
+            $vars = self::runBlock(self::readmeBlock('### Validating input: `findOverlappingParts()`', 1), []);
+        } finally {
+            $output = (string)ob_get_clean();
+            chdir((string)$cwd);
+            @unlink("$dir/coverages.geojson");
+            @rmdir($dir);
+        }
+        $this->assertStringContainsString('parts 0 and 1 overlap (4.000000 square units)', $output);
+        $this->assertTrue(\Ifsnop\MartinezRueda\Tests\Support\GeometryOracle::inside($vars['merged']->getArray(), 2.0, 2.0),
+            'the union of the parts covers their overlap');
     }
 }

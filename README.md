@@ -64,6 +64,7 @@ Clase estática central. Contiene toda la lógica de alto nivel y las operacione
 | `union / intersect / difference / xor` | Operaciones de alto nivel sobre dos `Polygon`. |
 | `unionMany(array)` | Unión de N polígonos mediante reducción balanceada. |
 | `$precision` (todas las operaciones) | Normalización de entradas redondeadas; ver [Precisión de los datos](#precisión-de-los-datos-precision). |
+| `findOverlappingParts(array $parts)` | Reports which parts of a multi-part geometry overlap (they would cancel under the even-odd rule); see [Validating input](#validating-input-findoverlappingparts). |
 | `segmentChainer(array)` | Ensambla segmentos sueltos en anillos cerrados. |
 | `splitSelfTouchingRegions(array)` | Divide anillos que se auto-tocan en ciclos simples. |
 
@@ -237,6 +238,56 @@ $cubierto = Algorithm::unionMany([
 ```
 
 Este comportamiento está fijado en `tests/FillRuleTest.php` (ver ISSUES.md #3).
+
+To check input data for overlapping parts before operating, see
+[`findOverlappingParts()`](#validating-input-findoverlappingparts) below.
+
+### Validating input: `findOverlappingParts()`
+
+```php
+Algorithm::findOverlappingParts(array $parts, ?float $precision = null, float $relativeTolerance = 1e-12): array
+```
+
+Because of the even-odd rule, overlapping parts of a single operand cancel each other.
+That is rarely what the data means: typically several coverages, parcels or
+administrative areas were stored as the parts of one MultiPolygon. `findOverlappingParts()`
+tells you which parts overlap and by how much, so you can decide what to do. It doesn't
+change any operation.
+
+- **Input**: one entry per part. Each entry is a `Polygon` or a coordinates array
+  (`[exterior, hole, ...]`, or a single ring). Keys are kept in the result. Pass the parts
+  separately: once they're merged into a single `Polygon`, there's no way to tell which
+  ring belongs to which part. For GeoJSON, that's the original MultiPolygon `coordinates`
+  array, one element per part. Don't use `GJTools::geojsonToArray()` here, because it
+  regroups rings by geometry.
+- **Output**: a list of `['parts' => [$keyA, $keyB], 'area' => float]`, one per
+  overlapping pair. It's empty when no parts overlap. Parts that only touch (a shared edge
+  or vertex) don't overlap, and an island inside another part's hole doesn't either.
+- `$precision` normalizes the parts as the boolean operations do (see "Precisión de los
+  datos"). Overlaps smaller than `$relativeTolerance` × the total area of the parts are
+  treated as rounding noise. The default 1e-12 detects about 1 m² in an area of
+  ~1 million km².
+- **Cost**: when no parts overlap, about one or two ordinary operations, because the sum
+  of the parts' areas is compared with the area of all of them together. Only if that
+  shows an overlap does it intersect every pair of parts whose bounding boxes overlap.
+  For 8 radar coverages of 720 vertices that overlap heavily (22 pairs), this takes ~2 s.
+- **Not covered**: a ring that crosses itself inside a single part, which is a different
+  validity problem. Inverted parts are rejected with an `InvalidArgumentException`.
+
+```php
+$geojson = json_decode(file_get_contents('coverages.geojson'), true);
+$parts = $geojson['features'][0]['geometry']['coordinates'];      // a MultiPolygon
+
+$overlaps = Algorithm::findOverlappingParts($parts);
+foreach ($overlaps as $o) {
+    printf("parts %s and %s overlap (%.6f square units)\n", $o['parts'][0], $o['parts'][1], $o['area']);
+}
+
+// Union the parts instead of letting the overlaps cancel:
+if ($overlaps) {
+    $merged = Algorithm::unionMany(array_map(fn($p) => Polygon::create()->fillFromArray($p), $parts));
+}
+```
 
 ### API de bajo nivel (para pipelines manuales)
 

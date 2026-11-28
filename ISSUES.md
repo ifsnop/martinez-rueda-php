@@ -405,6 +405,20 @@ default, doesn't depend on ring orientation, and doesn't change anything for exi
 users. To union overlapping parts (e.g. overlapping coverages), pass one polygon per part
 to `unionMany()` / `union()`. The README shows this with an example.
 
+**Detecting it.** `Algorithm::findOverlappingParts($parts)` reports which parts of a
+multi-part geometry overlap, and by how much, so callers can catch data whose overlaps
+would cancel (e.g. several coverages stored as one MultiPolygon). When nothing overlaps
+it costs about one or two operations: it compares the sum of the parts' areas with the
+area of all of them together. Only if they differ does it intersect the pairs of parts
+whose bounding boxes overlap.
+- **Measured:** Europe, 296 valid parts: 0.26 s. 8 heavily overlapping radar coverages:
+  22 pairs found in ~1.9 s.
+- **Tests:** `tests/FindOverlappingPartsTest.php`. It covers touching parts, an island
+  inside a hole, containment without boundary crossings, duplicated parts and the
+  tolerance. Its radar case checks the reported pairs against independent point
+  sampling inside each pair's bounding-box intersection; sampling the whole area missed a
+  real 15 km² overlap.
+
 **Verification.** `tests/FillRuleTest.php` (default suite) checks overlapping parts,
 duplicated rings (also reversed), three overlapping parts (inside again), holes by
 nesting with either orientation, a self-intersecting pentagram (centre outside) and the

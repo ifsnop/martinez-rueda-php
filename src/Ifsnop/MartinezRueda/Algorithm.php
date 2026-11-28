@@ -792,6 +792,127 @@ final class Algorithm
         return self::polygon($result);
     }
 
+    // ── Validation ────────────────────────────────────────────────────────────
+
+    /**
+     * Finds which parts of a multi-part geometry overlap each other.
+     *
+     * The library applies the even-odd fill rule (ISSUES.md #3): if the parts of a single
+     * operand overlap, the overlap CANCELS. That is usually not what the caller meant (for
+     * example, several radar coverages loaded as one MultiPolygon). This function reports
+     * such overlaps so the caller can decide, e.g. pass one polygon per part to unionMany().
+     * It doesn't change any operation; call it when you want to check input data.
+     *
+     * Each part is one polygon: an exterior ring plus its holes. Pass the parts separately
+     * (for GeoJSON, the original MultiPolygon `coordinates` array, one element per part):
+     * merging them into a single Polygon loses which ring belongs to which part.
+     *
+     * Cost: when no parts overlap (valid data), about one or two ordinary operations: the
+     * sum of the parts' areas is compared with the area of all parts together, which is
+     * smaller only if some parts overlap. Only then are the pairs located, by intersecting
+     * every pair of parts whose bounding boxes overlap.
+     *
+     * Parts that only touch (shared edges or vertices) don't overlap. A ring that crosses
+     * itself inside a single part is a different validity problem and isn't reported.
+     *
+     * @param array<array-key, Polygon|array> $parts a Polygon or a coordinates array
+     *        ([exterior, hole...] or a single ring) per part; keys are kept in the result
+     * @param float|null $precision input normalization, as in the boolean operations
+     * @param float $relativeTolerance overlaps smaller than this fraction of the total area
+     *        of the parts are treated as rounding noise
+     * @return list<array{parts: array{0: array-key, 1: array-key}, area: float}> one entry
+     *         per overlapping pair; empty when no parts overlap
+     * @throws \InvalidArgumentException if a part is inverted
+     * @api public API
+     */
+    public static function findOverlappingParts(array $parts, ?float $precision = null, float $relativeTolerance = 1e-12): array
+    {
+        if (count($parts) < 2) {
+            return [];
+        }
+        $polygons = [];
+        foreach ($parts as $key => $part) {
+            $polygons[$key] = $part instanceof Polygon ? $part : Polygon::create()->fillFromArray($part);
+            if ($polygons[$key]->isInverted) {
+                throw new \InvalidArgumentException("findOverlappingParts: part '$key' is inverted.");
+            }
+        }
+        // Normalize all parts together, like the boolean operations do.
+        $polygons = self::normalizeInputs($polygons, $precision);
+
+        // 1) Detection: Σ area(each part alone) vs area(all parts together).
+        $sum = 0.0;
+        $allRings = [];
+        foreach ($polygons as $p) {
+            $sum += self::segmentsArea(self::segments($p));
+            foreach ($p->regions as $ring) {
+                $allRings[] = $ring;
+            }
+        }
+        $all = Polygon::create();
+        $all->regions = $allRings;
+        $total = self::segmentsArea(self::segments($all));
+        $minArea = $relativeTolerance * $sum;
+        if ($sum <= 0.0 || $sum - $total <= $minArea) {
+            return [];
+        }
+
+        // 2) Location: intersect every pair of parts whose bounding boxes overlap.
+        $boxes = [];
+        foreach ($polygons as $key => $p) {
+            $boxes[$key] = self::polygonBounds($p);
+        }
+        $keys = array_keys($polygons);
+        $found = [];
+        $n = count($keys);
+        for ($i = 0; $i < $n; $i++) {
+            for ($j = $i + 1; $j < $n; $j++) {
+                [$ki, $kj] = [$keys[$i], $keys[$j]];
+                if (!self::boundsOverlap($boxes[$ki], $boxes[$kj])) {
+                    continue;
+                }
+                $common = self::intersectSegments(self::segments($polygons[$ki]), self::segments($polygons[$kj]));
+                $area = self::segmentsArea($common);
+                if ($area > $minArea) {
+                    $found[] = ['parts' => [$ki, $kj], 'area' => $area];
+                }
+            }
+        }
+        return $found;
+    }
+
+    /**
+     * Area of the region bounded by a set of segments, from the segments' fill flags: each
+     * boundary segment (fill differs on each side) contributes its shoelace term, signed by
+     * the side the interior is on. O(n), no ring assembly or nesting analysis needed.
+     */
+    private static function segmentsArea(PolySegments $ps): float
+    {
+        $twice = 0.0;
+        foreach ($ps->segments as $s) {
+            if ($s->myFill === null || $s->myFill->above === $s->myFill->below) {
+                continue;
+            }
+            $cross = $s->start->x * $s->end->y - $s->end->x * $s->start->y;
+            // segments run left to right; interior above = interior on the left = counter-clockwise
+            $twice += $s->myFill->above ? $cross : -$cross;
+        }
+        return $twice / 2;
+    }
+
+    /** Bounding box [minX, minY, maxX, maxY] of a polygon's rings, or null if it has none. */
+    private static function polygonBounds(Polygon $p): ?array
+    {
+        $bounds = null;
+        foreach ($p->regions as $ring) {
+            foreach ($ring as $pt) {
+                $bounds = $bounds === null ? [$pt->x, $pt->y, $pt->x, $pt->y]
+                    : [min($bounds[0], $pt->x), min($bounds[1], $pt->y), max($bounds[2], $pt->x), max($bounds[3], $pt->y)];
+            }
+        }
+        return $bounds;
+    }
+
     /**
      * Helper genérico: selecciona segmentos por operación booleana a nivel de lado.
      * $combine($insideA, $insideB) => bool para cada lado (above/below)
