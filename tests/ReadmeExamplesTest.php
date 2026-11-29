@@ -78,6 +78,39 @@ final class ReadmeExamplesTest extends TestCase
     }
 
     /**
+     * The projected-coordinates workaround (ISSUES.md #8), run as written on UTM parcel grids
+     * rounded to cm: its results must be right, while operating on the metres directly gets
+     * at least one of the same cases wrong (otherwise the example would prove nothing).
+     */
+    public function testProjectedCoordinatesWorkaround(): void
+    {
+        $block = self::readmeBlock('### Coordinate systems: lon/lat and projected coordinates');
+        $union = fn(bool $a, bool $b) => $a || $b;
+        $rawWrong = 0;
+        mt_srand(crc32('rotgrid') ^ 1);
+        for ($it = 0; $it < 20; $it++) {
+            [$a, $b] = \Ifsnop\MartinezRueda\Tests\Support\PolygonGenerator::generate('rotgrid');
+            $a = \Ifsnop\MartinezRueda\Tests\Support\PolygonGenerator::transform($a, [450000.0, 4500000.0], 1000.0, 2);
+            $b = \Ifsnop\MartinezRueda\Tests\Support\PolygonGenerator::transform($b, [450000.0, 4500000.0], 1000.0, 2);
+            $all = array_merge(...array_merge($a, $b));
+            $xs = array_column($all, 0);
+            $ys = array_column($all, 1);
+            $pts = [];
+            for ($k = 0; $k < 300; $k++) {
+                $pts[] = [min($xs) + mt_rand() / mt_getrandmax() * (max($xs) - min($xs)),
+                          min($ys) + mt_rand() / mt_getrandmax() * (max($ys) - min($ys))];
+            }
+            $eps = 0.02;                                            // two data quanta (cm)
+            $vars = self::runBlock($block, ['utmA' => $a, 'utmB' => $b]);
+            $this->assertSame(0, \Ifsnop\MartinezRueda\Tests\Support\GeometryOracle::countWrong($a, $b, $vars['result'], $union, $pts, $eps),
+                "README workaround gives a wrong union (iteration $it)");
+            $raw = Algorithm::union(Polygon::create()->fillFromArray($a), Polygon::create()->fillFromArray($b))->getArray();
+            $rawWrong += \Ifsnop\MartinezRueda\Tests\Support\GeometryOracle::countWrong($a, $b, $raw, $union, $pts, $eps) > 0 ? 1 : 0;
+        }
+        $this->assertGreaterThan(0, $rawWrong, 'the metres-as-they-are union should fail somewhere, or this example proves nothing');
+    }
+
+    /**
      * The findOverlappingParts() usage example, run as written: it reads 'coverages.geojson'
      * from the working directory, so a temporary one with two overlapping parts is provided.
      */

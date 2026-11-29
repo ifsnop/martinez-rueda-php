@@ -14,7 +14,7 @@ This library can use arrays with polygons, geojson strings or geojson files dire
 4. [API pública](#api-pública)
 5. [Ejemplos de uso](#ejemplos-de-uso)
 6. [Optimizaciones implementadas](#optimizaciones-implementadas)
-7. [Mejoras sugeridas](#mejoras-sugeridas)
+7. [Suggested improvements](#suggested-improvements)
 8. [Profilig](#profiling)
 9. [Testing](#testing)
 A. [Tutorials and Notes](#tutorials-and-notes)
@@ -200,11 +200,68 @@ datos de 7 decimales): el redondeo desplaza los vértices hasta ~8 mm y no se co
 Redondear las entradas a una rejilla tampoco: es precisamente lo que crea el problema.
 La normalización cuesta entre un 2 % y un 9 % del tiempo. Ver ISSUES.md #2 y #11.
 
-La librería está pensada para coordenadas lon/lat (o de magnitud parecida). Con
-coordenadas proyectadas en metros (UTM, Web Mercator) la tolerancia de 1e-12 queda
-por debajo de la resolución de un double y hay operaciones que fallan; ver ISSUES.md #8.
+The library is designed for lon/lat coordinates. For projected coordinates in metres
+(UTM, Web Mercator) see [Coordinate systems](#coordinate-systems-lonlat-and-projected-coordinates).
 
 La API de bajo nivel (`segments()`, `combine()`, `polygon()`...) no normaliza.
+
+### Coordinate systems: lon/lat and projected coordinates
+
+The library is designed for **lon/lat coordinates in degrees** (or any coordinates of
+similar magnitude, up to a few hundred units). Its length tolerance,
+`Algorithm::TOLERANCE` = 1e-12, is absolute. For lon/lat that is about 0.1 µm, well above
+what a double can resolve at 180° (~3e-14).
+
+**Projected coordinates in metres (UTM, Web Mercator) are not supported as they are.** At
+4.5e6 m a double only resolves steps of ~9e-10 m, so a 1e-12 tolerance is effectively an
+exact comparison. Points that should coincide stay one or two ulps apart, and operations
+on near-coincident edges (adjacent parcels, shared borders) can lose or add whole
+regions. Single polygons and tiles without near-coincident edges are fine. Measured on
+rotated parcel grids, 240 operations each (ISSUES.md #8):
+
+| Data | Wrong results, metres as they are | With the workaround below |
+|---|---|---|
+| UTM north (~4.5e6 m), 1 km parcels | 27 | 0 |
+| UTM north, rounded to cm | 11 | 0 |
+| UTM south (~9.5e6 m) | 28 | 0 |
+| Web Mercator (~2e7 m) | 30 | 0 |
+
+**Workaround: work in local units that look like degrees.**
+1. Subtract a round origin near the data.
+2. Divide by 2^17 (131072, about 131 km per unit).
+3. Operate, then transform the result back.
+
+Both steps are exact in floating point: subtracting a nearby value is exact (Sterbenz),
+and so is dividing or multiplying by a power of two. So the input vertices come back
+bit-for-bit, and only the computed crossings carry rounding. If the data is rounded (for
+example to cm), pass that resolution, converted to local units, as `$precision`, because
+automatic detection can't recognise the decimals after the division.
+
+```php
+$origin = [440000.0, 4490000.0];   // a round point near the data, in metres
+$scale  = 131072.0;                // 2^17: power of two, so scaling is exact
+$toLocal   = fn(array $rings) => array_map(fn($r) => array_map(
+    fn($p) => [($p[0] - $origin[0]) / $scale, ($p[1] - $origin[1]) / $scale], $r), $rings);
+$fromLocal = fn(array $rings) => array_map(fn($r) => array_map(
+    fn($p) => [$p[0] * $scale + $origin[0], $p[1] * $scale + $origin[1]], $r), $rings);
+
+$precision = 0.01 / $scale;        // data rounded to cm; use null if it isn't rounded
+$result = $fromLocal(Algorithm::union(
+    Polygon::create()->fillFromArray($toLocal($utmA)),
+    Polygon::create()->fillFromArray($toLocal($utmB)),
+    $precision
+)->getArray());
+```
+
+Other measured options don't work as well:
+- **A local origin alone doesn't help** (27 → 29 wrong): local metres still exceed what
+  1e-12 can absorb.
+- **Kilometres help only partly:** Web Mercator still fails 15 times out of 240, because
+  the data's own rounding (~4e-9 m) is still above 1e-12 km.
+
+**Reprojecting the data to lon/lat** is the other good option. ISSUES.md #8 has a tested
+plan to support projected coordinates directly (a tolerance floor based on coordinate
+magnitude), not applied because the library's main use is lon/lat.
 
 ### Regla de relleno: par-impar
 
@@ -432,22 +489,24 @@ Cada `Node` de evento guarda una referencia directa al `SkipNode` que lo contien
 
 ---
 
-## Mejoras sugeridas
+## Suggested improvements
 
-> Las mejoras detalladas, con propuestas de implementación, se encuentran en el documento [`ISSUES.md`](./ISSUES.md).
+Findings, fixes and proposals are tracked in [`ISSUES.md`](./ISSUES.md), with one
+progress check per item (`vendor/bin/phpunit --testsuite issues --testdox --colors=never`).
+Still open:
 
-### Resumen
+| Item | Topic | Status |
+|---|---|---|
+| ISSUES.md #7 | `GJTools` rejects the whole input when one ring is degenerate | Decision needed |
+| ISSUES.md #8 | Projected coordinates | Documented limitation with a workaround (see [Coordinate systems](#coordinate-systems-lonlat-and-projected-coordinates)); fix plan tested |
+| ISSUES.md #12 | Robust core (snap rounding) | Long term |
+| — | `__splitRegionAtDuplicates` is recursive, O(n²) in the worst case | Not measured |
 
-| # | Mejora | Impacto | Complejidad |
-|---|---|---|---|
-| 1 | Cache de `pointKey` en `Point` | Rendimiento (CPU) | Baja |
-| 2 | Parámetro `$precision` ignorado en `ringKey` / `polygonKey` | Corrección de bug | Baja |
-| 3 | `removeColinearPointsFromPolygon` no usa tolerancia correcta | Corrección numérica | Baja |
-| 4 | `__splitRegionAtDuplicates` es O(n²) recursivo; puede ser O(n) | Rendimiento | Media |
-| 5 | Método público `combine()` sin tipo de retorno declarado | Calidad de código | Muy baja |
-| 6 | `__operate` usa `CombinedPolySegments` innecesariamente | Simplificación | Baja |
-| 7 | `intersectionMany`, `differenceMany`, `xorMany` ausentes | Funcionalidad | Media |
-| 8 | `GJTools::buildGeometryFromCoordinates` llama a `json_decode` sobre un array | Bug potencial | Baja |
+The improvements this section used to list are all done: point-key caching, the
+`$precision` argument of `ringKey`/`polygonKey`, the collinear-point tolerance in
+`GJTools` (ISSUES.md F4), the return type of `combine()`, the removal of `__operate` and
+`CombinedPolySegments`, the `intersectMany`/`differenceMany`/`xorMany` functions, and
+array input in `buildGeometryFromCoordinates`.
 
 ## Profiling
 

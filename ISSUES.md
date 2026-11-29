@@ -45,9 +45,9 @@ at a time. Tick the box when an item is done.
 | [5](#5-polygoncreate-leaves-isinverted-uninitialized) | `Polygon::create()` leaves `isInverted` uninitialized | Low | Fixed (this branch) |
 | [6](#6-many-with-a-single-polygon-return-the-raw-input) | `*Many()` with a single polygon return the raw input | Low | Fixed (this branch) |
 | [7](#7-gjtools-rejects-the-whole-input-when-one-ring-is-degenerate) | GJTools rejects the whole input when one ring is degenerate | Low | Open, decision needed |
-| [8](#8-pointkey-overflows-and-projected-coordinates-are-not-supported) | `pointKey()` overflow / projected coordinates | Low (lon/lat) | Documented limitation; fix plan tested |
+| [8](#8-pointkey-overflows-and-projected-coordinates-are-not-supported) | `pointKey()` overflow / projected coordinates | Low (lon/lat) | Documented limitation with a tested workaround (README); fix plan tested |
 | [9](#9-remaining-phpstan-findings) | Remaining PHPStan findings | Low | Fixed (this branch); PHPStan now blocking in CI |
-| [10](#10-repository-and-ci-hygiene) | Repository and CI hygiene | Low | Mostly fixed; README table pending |
+| [10](#10-repository-and-ci-hygiene) | Repository and CI hygiene | Low | Fixed (this branch) |
 | [11](#11-chained-results-whose-vertices-differ-in-a-few-ulps) | Chained results whose vertices differ in a few ulps | High | Fixed (this branch) |
 | [12](#12-robust-core-snap-rounding) | Robust core (snap rounding) | — | Open, long term |
 | [L](#known-limitations-accepted) | Known limitations (accepted) | — | Documented |
@@ -581,7 +581,28 @@ happen: |x| ≤ 180, and 180 × 1e12 is far below the int64 limit.
 Cost: +3–5% (Europe xor). Risk: the tolerance becomes per-operation state (it must be
 restored after each operation; the low-level API would keep using 1e-12).
 
-**Workaround meanwhile:** use lon/lat, or translate projected data to a local origin.
+**Workaround (documented in the README, "Coordinate systems").**
+1. Subtract a round origin near the data.
+2. Divide by 2^17 (131072), so coordinates look like degrees.
+3. Operate, and transform back.
+
+Both steps are exact in floating point (Sterbenz; power-of-two scaling), so input vertices
+come back bit-for-bit. For rounded data, pass the data's resolution in local units as
+`$precision`. Measured (240 operations each):
+
+| Data | Metres as they are | Local origin only | Origin + km | Origin + 2^17 | Origin + 2^17 + precision |
+|---|---|---|---|---|---|
+| UTM north, 1 km parcels | 27 | 29 | 0 | 0 | 0 |
+| UTM north, rounded to cm | 11 | 9 | 6 | 6 | 0 |
+| UTM south | 28 | 32 | 1 | 0 | 0 |
+| Web Mercator | 30 | 28 | 15 | 0 | 0 |
+
+A local origin alone doesn't help (local metres are still beyond what 1e-12 absorbs).
+Kilometres don't help with Web Mercator (the data's own rounding, ~4e-9 m, is still above
+1e-12 km). `ReadmeExamplesTest` runs the README snippet on UTM grids rounded to cm and
+checks that it's right where the metres-as-they-are union is wrong. Reprojecting to
+lon/lat is the other good option. The `testIssue08_*` progress checks stay red on
+purpose: they measure direct support, which needs the fix plan above.
 
 ### 9. Remaining PHPStan findings
 
@@ -627,28 +648,16 @@ objects); not worth it now. The configured level stays at 5.
 
 ### 10. Repository and CI hygiene
 
-- [ ] Open. Only the README table is left.
+- [x] Fixed on this branch.
 
 - [x] **`.gitignore`** with `vendor/` and `.phpunit.result.cache`, committed
   (`822013f`).
 - [x] **Broken README link** to `IMPROVEMENTS.md`: now points to this file
   (`80a1595`).
-- [ ] **The README's "Mejoras sugeridas" table is outdated.** Current status of
-  its 8 items:
-
-  | # | Item | Status |
-  |---|---|---|
-  | 1 | `pointKey` cache | Done (`Point::$_cachedKey`) |
-  | 2 | `$precision` ignored in `ringKey`/`polygonKey` | Done (both pass `$precision`) |
-  | 3 | `removeColinearPointsFromPolygon` tolerance | Fixed by [F4](#f4-gjtools-collinear-removal-deleted-the-wrong-vertex) |
-  | 4 | `__splitRegionAtDuplicates` O(n²) recursive | Still present (`Algorithm.php:586`); not measured |
-  | 5 | `combine()` return type | Done (`: array`) |
-  | 6 | `__operate` / `CombinedPolySegments` | Done: `__operate` is gone and `CombinedPolySegments` was deleted (item 9) |
-  | 7 | `intersectionMany`, `differenceMany`, `xorMany` | Done |
-  | 8 | `buildGeometryFromCoordinates` | Accepts arrays now; docblock still wrong (see [9](#9-remaining-phpstan-findings)) |
-
-  Drop the done items from the README table (or drop the table and rely on this
-  file).
+- [x] **The README's "Mejoras sugeridas" table was outdated.** It listed eight improvements
+  that are now all done. It's replaced by an English "Suggested improvements" section
+  that points to this file and lists only what's still open (#7, #8, #12 and the
+  unmeasured `__splitRegionAtDuplicates` recursion).
 - [x] **PHPStan in CI**: added as a **non-blocking** step (`continue-on-error: true`)
   that reports its findings as GitHub annotations. When
   [9](#9-remaining-phpstan-findings) is fixed, remove `continue-on-error` so new
