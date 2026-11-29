@@ -50,6 +50,7 @@ at a time. Tick the box when an item is done.
 | [10](#10-repository-and-ci-hygiene) | Repository and CI hygiene | Low | Fixed (this branch) |
 | [11](#11-chained-results-whose-vertices-differ-in-a-few-ulps) | Chained results whose vertices differ in a few ulps | High | Fixed (this branch) |
 | [12](#12-robust-core-snap-rounding) | Robust core (snap rounding) | — | Open, long term |
+| [13](#13-splitting-self-touching-result-rings-was-quadratic) | Splitting self-touching result rings was quadratic | Medium (performance) | Fixed (3.0.1) |
 | [L](#known-limitations-accepted) | Known limitations (accepted) | — | Documented |
 
 ---
@@ -656,8 +657,8 @@ objects); not worth it now. The configured level stays at 5.
   (`80a1595`).
 - [x] **The README's "Mejoras sugeridas" table was outdated.** It listed eight improvements
   that are now all done. It's replaced by an English "Suggested improvements" section
-  that points to this file and lists only what's still open (#7, #8, #12 and the
-  unmeasured `__splitRegionAtDuplicates` recursion).
+  that points to this file and lists only what's still open (#7, #8, #12). The
+  `__splitRegionAtDuplicates` recursion it also listed was measured and fixed in item 13.
 - [x] **PHPStan in CI**: added as a **non-blocking** step (`continue-on-error: true`)
   that reports its findings as GitHub annotations. When
   [9](#9-remaining-phpstan-findings) is fixed, remove `continue-on-error` so new
@@ -746,6 +747,55 @@ without knowing anything about the data. The literature remedy is snap rounding
 precision (hot pixels), instead of deciding with tolerances. That would make the
 data-precision heuristic of item 2 unnecessary. It's a large change to the crossing
 computation and splitting, and should be done with the stress suite as its safety net.
+
+### 13. Splitting self-touching result rings was quadratic
+
+- [x] Fixed for 3.0.1.
+
+**Severity:** Medium (performance). Results were correct, but operations producing
+large rings were slow.
+
+**Problem.** `Algorithm::polygon()` runs `splitSelfTouchingRegions()` on **every ring of
+every result**, to split rings that touch themselves (a repeated vertex, e.g. a figure 8)
+into simple cycles. `__splitRegionAtDuplicates()` compared every pair of vertices to find
+a repeat: n²/2 comparisons per ring, even when there was no repeat (the normal case).
+After each split it scanned each piece again.
+
+**Measured** (time inside the split / total):
+
+| Workload | Before | After |
+|---|---|---|
+| Europe xor (rings of ≤ 168 vertices) | 0.013 s / 0.58 s (2%) | 0.002 s / 0.60 s |
+| 8 radars, incremental layers (rings up to 1,618 vertices) | **2.46 s** / 13.5 s (18%) | 0.02 s / 12.2 s |
+| 8 radars, layers by combinations | 1.1 s / 50.5 s (2%) | 0.01 s / 51.6 s |
+| Ring of 2,000 vertices ∪ small square | 0.13 s / 0.22 s (56%) | — / 0.11 s |
+| Ring of 10,000 vertices ∪ small square | **3.17 s** / 3.83 s (83%) | — / **0.64 s** (6×) |
+
+**Fix.** A single pass with a stack and a hash of the points on it, keyed by
+`pointKey()`, the same key the ring chainer uses to join segments. When a point repeats,
+the vertices since its first occurrence close a cycle, which is emitted and popped; the
+repeated point stays as the junction. O(n) per ring.
+
+**Verification done.**
+- **Self-touching rings** (figure 8, three petals, two contact points, a nested petal,
+  first vertex repeated): the same number of cycles and the same region as the old
+  version, all cycles simple.
+- **Old vs new output, region by region:** identical for the Europe xor (1,443 rings) and
+  for all 9 coverage layers of an 8-radar scenario.
+- **Suites:** `tests.php`, PHPUnit, a deep randomized pass and the 8-radar stress scenario
+  all pass.
+- **New tests:** `tests/SelfTouchingRingsTest.php` covers the cases above and two
+  performance guards. Splitting an 8,000-vertex ring must take < 0.5 s (old: 2.1 s; new:
+  milliseconds). An operation on a 4× larger ring must take < 8× longer (old: 11.2×;
+  new: ~5.2×); the ratio doesn't depend on the machine's speed. Both fail with the old
+  version.
+
+**Residual risk.** The old version compared points with the `__eq()` tolerance; the new
+one uses the quantized `pointKey()`. Two points closer than 1e-12 that fell on opposite
+sides of a rounding step would get different keys. Since item 11, the public operations
+make such points identical before operating, and repeated vertices in a ring come from
+the chainer joining segments by that same key. Only the low-level API (no normalization)
+could notice the difference, in an edge case.
 
 ---
 

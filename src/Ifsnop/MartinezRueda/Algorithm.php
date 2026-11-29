@@ -591,48 +591,49 @@ final class Algorithm
      * @param Point[] $ring
      * @return array<int, array<int, Point>>  lista de subciclos
      */
+    /**
+     * Splits a ring that touches itself (a repeated vertex, e.g. a figure 8) into simple
+     * cycles. A ring without repeated vertices is returned as is.
+     *
+     * Single pass with a stack and a hash of the points on it (keyed by pointKey(), the
+     * same key the ring chainer joins segments with): when a point repeats, the vertices
+     * since its first occurrence close a cycle, which is emitted and popped, and the
+     * repeated point stays as the junction. O(n) per ring. The previous version compared
+     * every pair of vertices of every result ring, O(n^2) even without repeats, which
+     * dominated operations producing large rings (ISSUES.md #13).
+     *
+     * @param list<Point> $ring
+     * @return list<list<Point>> simple cycles with at least 3 vertices
+     */
     private static function __splitRegionAtDuplicates(array $ring): array
     {
-        $n = count($ring);
-        if ($n < 3) {
-            // Degenerado: no es un ciclo válido, devolver tal cual
+        if (count($ring) < 3) {
             return [$ring];
         }
-
-        // Busca el PRIMER par (i,j) con ring[i] == ring[j], i<j
-        for ($i = 0; $i < $n - 2; $i++) {
-            for ($j = $i + 1; $j < $n; $j++) {
-                if ($ring[$i]->__eq($ring[$j])) {
-                    // División en dos ciclos
-
-                    // Ciclo 1: [i .. j] (quitar el último si repite el primero)
-                    $ring1 = array_slice($ring, $i, $j - $i + 1);
-                    if (count($ring1) >= 2 && end($ring1)->__eq($ring1[0])) {
-                        array_pop($ring1);
-                    }
-
-                    // Ciclo 2: [j .. end] + [0 .. i] (quitar el último si repite el primero)
-                    $part1 = array_slice($ring, $j, $n - $j);
-                    $part2 = array_slice($ring, 0, $i + 1); // incluye el punto i
-                    $ring2 = array_merge($part1, $part2);
-                    if (count($ring2) >= 2 && end($ring2)->__eq($ring2[0])) {
-                        array_pop($ring2);
-                    }
-                    // Recursivo por si aún quedan más puntos repetidos en alguno
-                    $out = [];
-                    foreach (self::__splitRegionAtDuplicates($ring1) as $r1) {
-                        if (count($r1) >= 3) $out[] = $r1;
-                    }
-                    foreach (self::__splitRegionAtDuplicates($ring2) as $r2) {
-                        if (count($r2) >= 3) $out[] = $r2;
-                    }
-                    return $out;
-                }
+        $cycles = [];
+        $stack = [];
+        $position = [];   // pointKey => index in $stack
+        foreach ($ring as $point) {
+            $key = self::pointKey($point);
+            if (!isset($position[$key])) {
+                $position[$key] = count($stack);
+                $stack[] = $point;
+                continue;
+            }
+            $start = $position[$key];
+            $cycle = array_slice($stack, $start);
+            for ($i = count($stack) - 1; $i > $start; $i--) {
+                unset($position[self::pointKey($stack[$i])]);
+                array_pop($stack);
+            }
+            if (count($cycle) >= 3) {
+                $cycles[] = $cycle;
             }
         }
-
-        // Si no hay puntos repetidos internos, devolver el anillo tal cual
-        return [$ring];
+        if (count($stack) >= 3) {
+            $cycles[] = $stack;
+        }
+        return $cycles;
     }
 
     /**
