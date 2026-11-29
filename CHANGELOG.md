@@ -4,7 +4,7 @@ All notable changes to this library are documented here. Versions are git tags, 
 Packagist reads; `composer.json` has no version field. Detailed analysis of each issue is
 in [`ISSUES.md`](./ISSUES.md).
 
-## [3.0.1] - Unreleased
+## [3.0.1] - 2026-11-29
 
 ### Performance
 
@@ -113,5 +113,5 @@ changes; see **Breaking changes**.
 - **The core decides with epsilon tolerances.** Making it robust by construction (snap
   rounding) is a long-term item (ISSUES.md #12).
 
-[3.0.1]: https://github.com/ifsnop/martinez-rueda-php/compare/3.0...HEAD
+[3.0.1]: https://github.com/ifsnop/martinez-rueda-php/compare/3.0...3.0.1
 [3.0]: https://github.com/ifsnop/martinez-rueda-php/compare/2.1.1...3.0
