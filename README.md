@@ -6,6 +6,8 @@ Some improvements over other libraries: This one is tested (see end-to-end direc
 
 This library can use arrays with polygons, geojson strings or geojson files directly.
 
+Release notes: [`CHANGELOG.md`](./CHANGELOG.md).
+
 ## Índice
 
 1. [Arquitectura general](#arquitectura-general)
