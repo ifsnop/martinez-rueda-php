@@ -488,6 +488,9 @@ Cada `Node` de evento guarda una referencia directa al `SkipNode` que lo contien
 
 ### 10. Splitting de anillos auto-tocados
 `splitSelfTouchingRegions` detecta y divide anillos que se auto-intersectan en un punto (figura en "8"), garantizando que el polígono final solo contenga ciclos simples válidos.
+Since 3.0.1 this takes linear time per ring (a single pass with a hash of the points);
+before, it compared every pair of vertices of every result ring, which dominated
+operations producing large rings (ISSUES.md #13).
 
 ---
 
@@ -502,13 +505,13 @@ Still open:
 | ISSUES.md #7 | `GJTools` rejects the whole input when one ring is degenerate | Decision needed |
 | ISSUES.md #8 | Projected coordinates | Documented limitation with a workaround (see [Coordinate systems](#coordinate-systems-lonlat-and-projected-coordinates)); fix plan tested |
 | ISSUES.md #12 | Robust core (snap rounding) | Long term |
-| — | `__splitRegionAtDuplicates` is recursive, O(n²) in the worst case | Not measured |
 
 The improvements this section used to list are all done: point-key caching, the
 `$precision` argument of `ringKey`/`polygonKey`, the collinear-point tolerance in
 `GJTools` (ISSUES.md F4), the return type of `combine()`, the removal of `__operate` and
 `CombinedPolySegments`, the `intersectMany`/`differenceMany`/`xorMany` functions, and
-array input in `buildGeometryFromCoordinates`.
+array input in `buildGeometryFromCoordinates`, and the quadratic
+`__splitRegionAtDuplicates`, which was measured and made linear in 3.0.1 (ISSUES.md #13).
 
 ## Profiling
 

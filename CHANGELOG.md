@@ -4,6 +4,22 @@ All notable changes to this library are documented here. Versions are git tags, 
 Packagist reads; `composer.json` has no version field. Detailed analysis of each issue is
 in [`ISSUES.md`](./ISSUES.md).
 
+## [3.0.1] - Unreleased
+
+### Performance
+
+- **Splitting self-touching result rings is now linear in the ring size.** It used to be
+  quadratic and runs on every ring of every result. Operations producing large rings are
+  much faster: a union producing a 10,000-vertex ring went from 3.8 s to 0.6 s, and
+  incremental radar-coverage layering is ~10% faster. Results are unchanged, checked
+  region by region (ISSUES.md #13).
+
+### Tests
+
+- `tests/SelfTouchingRingsTest.php`: splitting of self-touching rings, plus two
+  performance guards (absolute time and scaling ratio) that fail with the quadratic
+  version.
+
 ## [3.0] - 2026-11-29
 
 A robustness release. Several geometric bugs that produced wrong results (lost or
@@ -97,4 +113,5 @@ changes; see **Breaking changes**.
 - **The core decides with epsilon tolerances.** Making it robust by construction (snap
   rounding) is a long-term item (ISSUES.md #12).
 
+[3.0.1]: https://github.com/ifsnop/martinez-rueda-php/compare/3.0...HEAD
 [3.0]: https://github.com/ifsnop/martinez-rueda-php/compare/2.1.1...3.0
