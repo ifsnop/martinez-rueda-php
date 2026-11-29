@@ -1,0 +1,100 @@
+# Changelog
+
+All notable changes to this library are documented here. Versions are git tags, which
+Packagist reads; `composer.json` has no version field. Detailed analysis of each issue is
+in [`ISSUES.md`](./ISSUES.md).
+
+## [3.0] - 2026-11-29
+
+A robustness release. Several geometric bugs that produced wrong results (lost or
+invented regions, empty results) are fixed, and the library is now protected by
+randomized, independent and stress tests. It is a major version because some behaviour
+changes; see **Breaking changes**.
+
+### Breaking changes
+
+- **Inputs are normalized before every operation** (`union`, `intersect`, `difference`,
+  `xoring` and the `*Many` functions):
+  - Points the library considers equal (within `TOLERANCE`, 1e-12) become identical, and
+    an edge passing within `TOLERANCE` of a vertex is split at it (ISSUES.md #11).
+  - When all coordinates have 5–9 decimals (rounded data, e.g. 7-decimal GeoJSON), the
+    data's resolution is also used as the tolerance (ISSUES.md #2). Vertices may then
+    move by up to one unit of their last decimal.
+  - Pass `precision: 0.0` to get the previous behaviour.
+- **Length-type tolerances in `Point` predicates** (`collinear`, `pointAboveOrOnLine`,
+  `between`, the parallel test in `linesIntersect`). Results for features smaller than
+  ~10 m in lon/lat change; they are now correct (ISSUES.md #1).
+- **`unionMany` / `intersectMany` / `xorMany` / `differenceMany` with a single polygon**
+  return a new, cleaned copy (the same as `union(P, empty)`), not the input object
+  (ISSUES.md #6).
+- **Removed** the unused `CombinedPolySegments` class and the `Algorithm::DEBUG`
+  constant.
+- **`GJTools::geojsonToArray()`**:
+  - Non-finite coordinates (NaN, INF) are skipped like any other invalid coordinate,
+    instead of throwing a `TypeError`.
+  - Collinear-point removal now removes the middle point; it used to remove the real
+    corner before it (ISSUES.md F4). Rings loaded through `GJTools` can therefore have
+    different vertices than before.
+- **Documentation only:** the README documented `Algorithm::intersection()` and
+  `Algorithm::differenceRev()`, which never existed.
+
+### Added
+
+- **`?float $precision` parameter** on all public boolean operations: `null` (default)
+  detects the data's resolution, `> 0` sets it explicitly, `0.0` disables normalization.
+  New `InputNormalizer` class.
+- **`Algorithm::findOverlappingParts($parts)`** reports which parts of a multi-part
+  geometry overlap, and by how much. Overlapping parts cancel under the even-odd fill
+  rule. With valid data it costs about one or two operations.
+- **README sections** (English): data precision, the even-odd fill rule, validating input,
+  coordinate systems (with a tested workaround for projected coordinates), the stress
+  suite, and the PHP extensions PHPUnit needs.
+
+### Fixed
+
+- **Lost regions** when the operands' bounding boxes don't overlap and an operand has
+  rings sharing an edge (ISSUES.md F1).
+- **Wrong results for small lon/lat features**, e.g. two 15 m triangles unioned to an
+  empty result (ISSUES.md #1).
+- **Wrong results with rounded inputs whose borders were shared** before rounding: a union
+  of ~10 km polygons was wrong on a third of its area (ISSUES.md #2).
+- **Empty or wrong results in chained operations** (e.g. radar coverage layers) when
+  vertices computed in different operations differ by a few ulps (ISSUES.md #11).
+- **`GJTools`:** collinear-point removal deleted the wrong vertex (F4); NaN/INF input
+  threw a `TypeError`.
+- **`Polygon::create()`** without filling couldn't be used as an operand (ISSUES.md #5).
+- **PHP 8.4+ deprecation:** implicitly nullable parameters in the `Segment` constructor.
+- **README:** the low-level API example called `selectUnion()` with one argument instead
+  of three.
+
+### Tests and tooling
+
+- **Randomized property-based tests** (`RandomizedClippingTest`): all four operations are
+  checked against an independent point-in-polygon oracle, with seven generators and
+  unit, lon/lat, 1 m and 7-decimal placements.
+- **Independent result comparison** (`RegionComparator`). The E2E harness no longer uses
+  the library's own `xor` or a 0.1 coordinate tolerance to decide whether results are
+  equal (ISSUES.md #4). The 15 single-geometry polygon-clipping fixtures now run.
+- **Radar-coverage tests:**
+  - A small scenario runs in the default suite.
+  - A **stress suite** of 32 scenarios (8 and 9 radars, 720-vertex irregular coverages)
+    runs on every merge to `main` (`.github/workflows/stress.yml`).
+- **`ReadmeExamplesTest`** runs the README code examples as written.
+- **Progress suite** for `ISSUES.md` (`--testsuite issues`).
+- **CI:**
+  - PHP 8.3 and 8.5.
+  - PHPStan at level 5 with 0 findings, now **blocking**.
+  - Details of PHP deprecations are shown.
+  - `composer.lock` committed; `.gitignore` added.
+
+### Known limitations
+
+- **Projected coordinates in metres** (UTM, Web Mercator) are not supported directly. The
+  README documents a workaround (local units of 2^17 m), measured at 0 failures
+  (ISSUES.md #8).
+- **`GJTools`** rejects a whole GeoJSON input when one ring is degenerate; a decision is
+  pending (ISSUES.md #7).
+- **The core decides with epsilon tolerances.** Making it robust by construction (snap
+  rounding) is a long-term item (ISSUES.md #12).
+
+[3.0]: https://github.com/ifsnop/martinez-rueda-php/compare/2.1.1...3.0
