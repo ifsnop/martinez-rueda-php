@@ -336,6 +336,24 @@ final class IssuesProgressTest extends TestCase
         $this->assertNoProblems(GeometryOracle::check($s, $i, 2000), 'caso mínimo de ISSUES.md #11');
     }
 
+    // ── 13. Splitting self-touching rings in linear time ─────────────────────
+
+    /** 13: splitting an 8000-vertex result ring took ~2 s with the quadratic scan. */
+    public function testIssue13_splittingALargeRingIsLinear(): void
+    {
+        $n = 8000;
+        $ring = [];
+        for ($k = 0; $k < $n; $k++) {
+            $a = 2 * M_PI * $k / $n;
+            $ring[] = new Point(cos($a), sin($a));
+        }
+        $m = new ReflectionMethod(Algorithm::class, 'splitSelfTouchingRegions');
+        $t = microtime(true);
+        $m->invoke(null, [$ring]);
+        $elapsed = microtime(true) - $t;
+        $this->ok($elapsed < 0.5, sprintf('splitting an 8000-vertex ring took %.3f s (quadratic?)', $elapsed));
+    }
+
     // ── 8. pointKey y coordenadas proyectadas ────────────────────────────────
 
     /** 8: puntos a 18.447 km de distancia no comparten clave (desbordamiento int64). */
