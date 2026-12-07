@@ -893,7 +893,7 @@ final class GJTools
     /**
      * Área con signo por fórmula del polígono (shoelace). Cero si ring degenerado.
      */
-    private static function signedArea(array $ring): float
+    public static function signedArea(array $ring): float
     {
         $n = count($ring);
         if ($n < 4) return 0.0; // mínimo 3 puntos + cierre

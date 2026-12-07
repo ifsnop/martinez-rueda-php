@@ -4,6 +4,21 @@ All notable changes to this library are documented here. Versions are git tags, 
 Packagist reads; `composer.json` has no version field. Detailed analysis of each issue is
 in [`ISSUES.md`](./ISSUES.md).
 
+## [3.0.2] - 2026-12-07
+
+### Added
+
+- **Three helpers are now public** (they were `private`), so callers can reuse them
+  instead of copying them:
+  - `Algorithm::polygonBounds(Polygon): ?array`: bounding box `[minX, minY, maxX, maxY]`
+    of a polygon's rings, or `null` if it has none.
+  - `Algorithm::boundsOverlap(?array, ?array): bool`: whether two such bounding boxes
+    overlap (touching counts; `null` never overlaps).
+  - `GJTools::signedArea(array $ring): float`: signed area of a closed ring (shoelace),
+    positive if counter-clockwise, `0.0` if degenerate.
+
+  No behaviour changes.
+
 ## [3.0.1] - 2026-11-29
 
 ### Performance
@@ -113,5 +128,6 @@ changes; see **Breaking changes**.
 - **The core decides with epsilon tolerances.** Making it robust by construction (snap
   rounding) is a long-term item (ISSUES.md #12).
 
+[3.0.2]: https://github.com/ifsnop/martinez-rueda-php/compare/3.0.1...3.0.2
 [3.0.1]: https://github.com/ifsnop/martinez-rueda-php/compare/3.0...3.0.1
 [3.0]: https://github.com/ifsnop/martinez-rueda-php/compare/2.1.1...3.0
