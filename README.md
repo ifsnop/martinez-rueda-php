@@ -69,6 +69,8 @@ Clase estática central. Contiene toda la lógica de alto nivel y las operacione
 | `findOverlappingParts(array $parts)` | Reports which parts of a multi-part geometry overlap (they would cancel under the even-odd rule); see [Validating input](#validating-input-findoverlappingparts). |
 | `segmentChainer(array)` | Ensambla segmentos sueltos en anillos cerrados. |
 | `splitSelfTouchingRegions(array)` | Divide anillos que se auto-tocan en ciclos simples. |
+| `polygonBounds(Polygon)` | Bounding box `[minX, minY, maxX, maxY]` of a polygon's rings, or `null` if it has none. Public since 3.0.2. |
+| `boundsOverlap(?array, ?array)` | Whether two bounding boxes (as returned by `polygonBounds`) overlap; touching counts as overlapping, `null` never overlaps. Public since 3.0.2. |
 
 ### `Polygon` (final)
 Representa un polígono como una lista de regiones (anillos), donde cada región es un array de objetos `Point`.
@@ -117,6 +119,7 @@ Utilidades para importar y normalizar GeoJSON:
 | `canonicalizePolygons($polys, $precision)` | Normaliza polígonos (rotación al mínimo lexicográfico, redondeo). |
 | `classifyRings($rings)` | Detecta relaciones interior/exterior entre anillos. |
 | `buildPolygons($nodes, $enforceOrientation)` | Construye la estructura final respetando orientación CCW/CW. |
+| `signedArea(array $ring)` | Signed area of a closed ring (shoelace formula): positive if counter-clockwise, negative if clockwise, `0.0` for a degenerate ring (fewer than 3 points plus closure). Public since 3.0.2. |
 
 ---
 

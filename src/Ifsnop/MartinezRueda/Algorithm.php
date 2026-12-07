@@ -131,7 +131,7 @@ final class Algorithm
     /**
      * Verifica si dos bounding boxes se superponen.
      */
-    private static function boundsOverlap(?array $a, ?array $b): bool
+    public static function boundsOverlap(?array $a, ?array $b): bool
     {
         if ($a === null || $b === null) {
             return false;
@@ -902,7 +902,7 @@ final class Algorithm
     }
 
     /** Bounding box [minX, minY, maxX, maxY] of a polygon's rings, or null if it has none. */
-    private static function polygonBounds(Polygon $p): ?array
+    public static function polygonBounds(Polygon $p): ?array
     {
         $bounds = null;
         foreach ($p->regions as $ring) {
