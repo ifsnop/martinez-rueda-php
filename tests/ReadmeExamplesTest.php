@@ -60,7 +60,7 @@ final class ReadmeExamplesTest extends TestCase
     {
         $pa = Polygon::create()->fillFromArray([$a]);
         $pb = Polygon::create()->fillFromArray([$b]);
-        $vars = self::runBlock(self::readmeBlock('### API de bajo nivel (para pipelines manuales)'), ['polygon1' => $pa, 'polygon2' => $pb]);
+        $vars = self::runBlock(self::readmeBlock('### Low-level API (for manual pipelines)'), ['polygon1' => $pa, 'polygon2' => $pb]);
         $this->assertInstanceOf(Polygon::class, $vars['result']);
         $this->assertTrue(RegionComparator::equal($vars['result']->getArray(), Algorithm::union($pa, $pb)->getArray(), null, $why), (string)$why);
     }
@@ -72,7 +72,7 @@ final class ReadmeExamplesTest extends TestCase
     {
         $pa = Polygon::create()->fillFromArray([$a]);
         $pb = Polygon::create()->fillFromArray([$b]);
-        $vars = self::runBlock(self::readmeBlock('### Ejemplo 5: Pipeline manual (máximo control)'), ['polyA' => $pa, 'polyB' => $pb]);
+        $vars = self::runBlock(self::readmeBlock('### Example 5: Manual pipeline (maximum control)'), ['polyA' => $pa, 'polyB' => $pb]);
         $this->assertTrue(RegionComparator::equal($vars['union']->getArray(), Algorithm::union($pa, $pb)->getArray(), null, $why), "union: $why");
         $this->assertTrue(RegionComparator::equal($vars['inter']->getArray(), Algorithm::intersect($pa, $pb)->getArray(), null, $why), "intersect: $why");
     }

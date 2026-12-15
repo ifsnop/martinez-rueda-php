@@ -626,7 +626,7 @@ purpose: they measure direct support, which needs the fix plan above.
 1. **The README's low-level API example didn't work.** It called
    `selectUnion($combined)` with one argument instead of three
    (`$combined, $inv1, $inv2`): `ArgumentCountError`. It was wrong in three places (the
-   flow diagram, the "API de bajo nivel" section and example 5). Called correctly, the
+   flow diagram, the "API de bajo nivel" section, now "Low-level API", and example 5). Called correctly, the
    API gives the same results as the high-level operations. The README is fixed, and
    `tests/ReadmeExamplesTest.php` now **runs those README code blocks** and compares
    them with `union` and `intersect`, so the docs can't silently rot again. It fails

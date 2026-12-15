@@ -4,6 +4,13 @@ All notable changes to this library are documented here. Versions are git tags, 
 Packagist reads; `composer.json` has no version field. Detailed analysis of each issue is
 in [`ISSUES.md`](./ISSUES.md).
 
+## [Unreleased]
+
+### Documentation
+
+- The README is now entirely in English (it was mostly in Spanish). Section headings
+  changed accordingly; `tests/ReadmeExamplesTest.php` follows the new headings.
+
 ## [3.1] - 2026-12-15
 
 ### Added
