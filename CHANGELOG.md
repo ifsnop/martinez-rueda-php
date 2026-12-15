@@ -4,7 +4,7 @@ All notable changes to this library are documented here. Versions are git tags, 
 Packagist reads; `composer.json` has no version field. Detailed analysis of each issue is
 in [`ISSUES.md`](./ISSUES.md).
 
-## [3.1] - Unreleased
+## [3.1] - 2026-12-15
 
 ### Added
 
