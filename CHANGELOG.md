@@ -4,6 +4,22 @@ All notable changes to this library are documented here. Versions are git tags, 
 Packagist reads; `composer.json` has no version field. Detailed analysis of each issue is
 in [`ISSUES.md`](./ISSUES.md).
 
+## [3.1] - Unreleased
+
+### Added
+
+- **`Algorithm::normalizeInputs(array $polygons, ?float $precision = null): array` is
+  now public** (it was `private`). It is the normalization every public operation runs
+  first, so callers of the low-level API (`segments()`, `combine()`, `select*()`,
+  `polygon()`) can apply exactly the same rule instead of rebuilding it from
+  `InputNormalizer`. Same signature and behaviour; the `$precision` default (`null`,
+  detect) is now explicit.
+
+### Documentation
+
+- `docs/agents.md`: guide for AI coding agents using the library (coordinates,
+  normalization, fill rule, reading results, testing), linked from the README.
+
 ## [3.0.2] - 2026-12-07
 
 ### Added

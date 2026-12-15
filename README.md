@@ -8,6 +8,9 @@ This library can use arrays with polygons, geojson strings or geojson files dire
 
 Release notes: [`CHANGELOG.md`](./CHANGELOG.md).
 
+Using this library from an AI coding agent? Point it to [`docs/agents.md`](./docs/agents.md): the rules
+that, when missed, silently produce wrong geometry instead of an error.
+
 ## Índice
 
 1. [Arquitectura general](#arquitectura-general)
@@ -71,6 +74,7 @@ Clase estática central. Contiene toda la lógica de alto nivel y las operacione
 | `splitSelfTouchingRegions(array)` | Divide anillos que se auto-tocan en ciclos simples. |
 | `polygonBounds(Polygon)` | Bounding box `[minX, minY, maxX, maxY]` of a polygon's rings, or `null` if it has none. Public since 3.0.2. |
 | `boundsOverlap(?array, ?array)` | Whether two bounding boxes (as returned by `polygonBounds`) overlap; touching counts as overlapping, `null` never overlaps. Public since 3.0.2. |
+| `normalizeInputs(array $polygons, ?float $precision = null)` | Normalizes operands exactly as the public operations do before operating (see [Precisión de los datos](#precisión-de-los-datos-precision)); keys are kept. For the low-level API. Public since 3.1. |
 
 ### `Polygon` (final)
 Representa un polígono como una lista de regiones (anillos), donde cada región es un array de objetos `Point`.
@@ -361,7 +365,10 @@ $selected = Algorithm::selectUnion($combined, $segs1->isInverted, $segs2->isInve
 $result   = Algorithm::polygon($selected);       // Fase 3
 ```
 
-La API de bajo nivel no normaliza las entradas (ver "Precisión de los datos"). Los
+La API de bajo nivel no normaliza las entradas (ver "Precisión de los datos"). To
+normalize them as the public operations do, call
+`[$polygon1, $polygon2] = Algorithm::normalizeInputs([$polygon1, $polygon2], $precision);`
+once, with all operands, before `segments()` (see [`docs/agents.md`](./docs/agents.md) §3.1). Los
 ejemplos de esta sección y del ejemplo 5 se ejecutan en `tests/ReadmeExamplesTest.php`.
 
 ### Importación GeoJSON
