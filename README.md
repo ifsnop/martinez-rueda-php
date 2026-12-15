@@ -70,8 +70,8 @@ Clase estática central. Contiene toda la lógica de alto nivel y las operacione
 | `unionMany(array)` | Unión de N polígonos mediante reducción balanceada. |
 | `$precision` (todas las operaciones) | Normalización de entradas redondeadas; ver [Precisión de los datos](#precisión-de-los-datos-precision). |
 | `findOverlappingParts(array $parts)` | Reports which parts of a multi-part geometry overlap (they would cancel under the even-odd rule); see [Validating input](#validating-input-findoverlappingparts). |
-| `segmentChainer(array)` | Ensambla segmentos sueltos en anillos cerrados. |
-| `splitSelfTouchingRegions(array)` | Divide anillos que se auto-tocan en ciclos simples. |
+| `segmentChainer(array)` *(private)* | Ensambla segmentos sueltos en anillos cerrados. Internal: not callable from outside; it runs inside `polygon()`. |
+| `splitSelfTouchingRegions(array)` *(private)* | Divide anillos que se auto-tocan en ciclos simples. Internal: not callable from outside; it runs inside `polygon()`. |
 | `polygonBounds(Polygon)` | Bounding box `[minX, minY, maxX, maxY]` of a polygon's rings, or `null` if it has none. Public since 3.0.2. |
 | `boundsOverlap(?array, ?array)` | Whether two bounding boxes (as returned by `polygonBounds`) overlap; touching counts as overlapping, `null` never overlaps. Public since 3.0.2. |
 | `normalizeInputs(array $polygons, ?float $precision = null)` | Normalizes operands exactly as the public operations do before operating (see [Precisión de los datos](#precisión-de-los-datos-precision)); keys are kept. For the low-level API. Public since 3.1. |

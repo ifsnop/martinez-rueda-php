@@ -19,6 +19,9 @@ in [`ISSUES.md`](./ISSUES.md).
 
 - `docs/agents.md`: guide for AI coding agents using the library (coordinates,
   normalization, fill rule, reading results, testing), linked from the README.
+- README: the `Algorithm` table marks `segmentChainer()` and
+  `splitSelfTouchingRegions()` as private; from outside they only run through
+  `polygon()`.
 
 ## [3.0.2] - 2026-12-07
 
