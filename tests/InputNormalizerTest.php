@@ -171,4 +171,56 @@ final class InputNormalizerTest extends TestCase
         }
         $this->assertSame(0, $wrong);
     }
+
+    // ── Algorithm::normalizeInputs (public since 3.1) ───────────────────────
+
+    public function testNormalizeInputsAppliesTheRuleOfThePublicOperations(): void
+    {
+        $na = self::poly(self::REPRO_A);
+        $nb = self::poly(self::REPRO_B);
+        $tol = max(InputNormalizer::detectPrecision([$na, $nb]), Algorithm::TOLERANCE);
+        $expected = InputNormalizer::normalize([$na, $nb], $tol);
+
+        $got = Algorithm::normalizeInputs([$na, $nb]);
+        $this->assertSame(array_keys($expected), array_keys($got));
+        foreach ($expected as $k => $p) {
+            $this->assertSame($p->getArray(), $got[$k]->getArray());
+        }
+
+        // explicit precision and keys
+        $got = Algorithm::normalizeInputs(['a' => $na, 'b' => $nb], 1e-6);
+        $expected = InputNormalizer::normalize(['a' => $na, 'b' => $nb], 1e-6);
+        $this->assertSame(['a', 'b'], array_keys($got));
+        $this->assertSame($expected['a']->getArray(), $got['a']->getArray());
+        $this->assertSame($expected['b']->getArray(), $got['b']->getArray());
+
+        // precision below TOLERANCE is raised to it; 0.0 returns the operands untouched
+        $a = self::poly([[[0, 0], [2, 0], [2, 1], [0, 1]]]);
+        $b = self::poly([[[1, 1 + 1e-13], [1.5, 2], [0.5, 2]]]);
+        $this->assertSame(
+            InputNormalizer::normalize([$a, $b], Algorithm::TOLERANCE)[1]->getArray(),
+            Algorithm::normalizeInputs([$a, $b], 1e-15)[1]->getArray()
+        );
+        $same = Algorithm::normalizeInputs([$a, $b], 0.0);
+        $this->assertSame($a, $same[0]);
+        $this->assertSame($b, $same[1]);
+    }
+
+    public function testLowLevelPipelineOnNormalizedInputsMatchesPublicOperations(): void
+    {
+        // the §3.1 recipe of docs/agents.md
+        [$a, $b] = Algorithm::normalizeInputs([self::poly(self::REPRO_A), self::poly(self::REPRO_B)]);
+        $sweep = Algorithm::combine(Algorithm::segments($a), Algorithm::segments($b));
+        $inter = Algorithm::polygon(Algorithm::selectIntersect($sweep, $a->isInverted, $b->isInverted));
+        $diff  = Algorithm::polygon(Algorithm::selectDifference($sweep, $a->isInverted, $b->isInverted));
+
+        $this->assertSame(
+            Algorithm::intersect(self::poly(self::REPRO_A), self::poly(self::REPRO_B))->getArray(),
+            $inter->getArray()
+        );
+        $this->assertSame(
+            Algorithm::difference(self::poly(self::REPRO_A), self::poly(self::REPRO_B))->getArray(),
+            $diff->getArray()
+        );
+    }
 }

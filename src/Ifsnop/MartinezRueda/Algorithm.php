@@ -651,10 +651,15 @@ final class Algorithm
      *   > 0  = explícita (se usa max(TOLERANCE, $precision)),
      *   0    = desactiva toda normalización (comportamiento anterior a #2 y #11).
      *
+     * Public since 3.1, so callers of the low-level API (segments(), combine(),
+     * select*(), polygon()) can normalize their operands exactly as the public
+     * operations do. Pass all operands in one call; keys are kept.
+     *
+     * @api API pública
      * @param Polygon[] $polygons
      * @return Polygon[]
      */
-    private static function normalizeInputs(array $polygons, ?float $precision): array
+    public static function normalizeInputs(array $polygons, ?float $precision = null): array
     {
         if ($precision === 0.0) {
             return $polygons;
